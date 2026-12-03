@@ -394,6 +394,43 @@ table.data td.num .meter {
 .formation-table td:nth-child(4) {
   max-width: 28ch;
 }
+.education-preview {
+  overflow-wrap: anywhere;
+}
+
+.inline-more {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--text-xs);
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+.inline-more:hover {
+  color: var(--color-ink);
+}
+
+.inline-more-static {
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.detail-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2xs) var(--space-lg);
+  margin: 0;
+  padding-left: 1.1em;
+}
+
+.detail-list li {
+  margin: 0;
+}
 
 .meter {
   position: relative;
@@ -1184,5 +1221,11 @@ table[data-sort-table="instansi"] {
 @media (max-width: 40rem) {
   .table-tools select {
     width: 100%;
+  }
+}
+
+@media (max-width: 40rem) {
+  .detail-list {
+    grid-template-columns: 1fr;
   }
 }

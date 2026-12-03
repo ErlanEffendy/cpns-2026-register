@@ -169,6 +169,11 @@
     return state.labels.map((label, index) => {
       let value = row[index];
       if (value === null || value === undefined || value === "") value = "Tidak tersedia";
+      if (index === 6 && value !== "Tidak tersedia") {
+        const parts = listParts(value);
+        const items = parts.map((part) => `<li>${escapeHtml(part)}</li>`).join("");
+        return `<dt>${escapeHtml(label)}</dt><dd><ul class="detail-list">${items}</ul></dd>`;
+      }
       if (index === 7 || index === 8 || index === 9 || index === 10 || index === 11 || index === 16 || index === 17 || index === 18) {
         const numeric = Number(value);
         value = Number.isFinite(numeric) ? number.format(numeric) : value;
@@ -214,6 +219,14 @@
     let parts = listParts(value);
     if (parts.length > 1 && parts[0] === text(parent)) parts = parts.slice(1);
     return shortText(parts.join(" | "), limit);
+  }
+
+  function educationCell(value, index) {
+    const parts = listParts(value);
+    if (!parts.length) return "";
+    const preview = parts.slice(0, 2).map(escapeHtml).join(" / ");
+    if (parts.length <= 2) return `<span class="education-preview">${preview}</span>`;
+    return `<span class="education-preview" title="${escapeHtml(parts.join(" | "))}">${preview}</span> <button class="inline-more" type="button" data-detail-index="${index}" aria-label="Lihat ${parts.length} jurusan">+${parts.length - 2} jurusan</button>`;
   }
 
   function ariaSort(key) {
@@ -277,7 +290,7 @@
         <td>${escapeHtml(row[1])}</td>
         <td>${escapeHtml(shortText(row[4], 60))}</td>
         <td>${escapeHtml(unitPath(row[5], row[1], 80))}</td>
-        <td>${escapeHtml(summaryList(row[6], 2))}</td>
+        <td>${educationCell(row[6], index)}</td>
         <td>${escapeHtml(row[3])}</td>
         <td class="num">${escapeHtml(number.format(Number(row[7]) || 0))}</td>
         <td class="num">${escapeHtml(text(row[8]) + " - " + text(row[9]))}</td>
