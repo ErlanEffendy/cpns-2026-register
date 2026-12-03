@@ -824,14 +824,15 @@ table[data-sort-table="instansi"] {
   background: var(--color-accent);
 }
 
-.meter-marker {
+.meter > .meter-marker {
   position: absolute;
   top: -3px;
   width: 1px;
   height: 13px;
   background: var(--color-ink);
-  opacity: 0.5;
+  opacity: 0.6;
   pointer-events: none;
+  z-index: 1;
 }
 
 .table-legend {
