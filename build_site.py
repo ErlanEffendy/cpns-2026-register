@@ -1,6 +1,7 @@
 import csv
 import html
 import json
+import os
 import re
 import shutil
 import zipfile
@@ -10,12 +11,23 @@ from pathlib import Path
 import openpyxl
 
 BASE = Path(__file__).resolve().parent
-WORKBOOK = BASE.parent / "CPNS_2026_Formasi_Terverifikasi.xlsx"
-DATA = BASE / "data"
-DOWNLOADS = BASE / "downloads"
+OUT = Path(os.environ.get("SITE_OUT", BASE)).resolve()
+WORKBOOK = Path(os.environ.get("WORKBOOK", BASE.parent / "CPNS_2026_Formasi_Terverifikasi.xlsx")).resolve()
+DATA = OUT / "data"
+DOWNLOADS = OUT / "downloads"
 SHEETS_DIR = DATA / "sheets"
 for folder in (DATA, DOWNLOADS, SHEETS_DIR):
-    folder.mkdir(exist_ok=True)
+    folder.mkdir(parents=True, exist_ok=True)
+
+META_PATH = Path(os.environ.get("SITE_META", BASE / "data" / "meta.json"))
+META = {
+    "formation_as_of": "2026-12-02",
+    "formation_date_label": "2 Desember 2026",
+    "applicant_as_of": "2026-12-01",
+    "applicant_date_label": "1 Desember 2026",
+}
+if META_PATH.exists():
+    META.update(json.loads(META_PATH.read_text(encoding="utf-8")))
 
 SHEETS = [
     ("Ringkasan", "ringkasan"),
@@ -297,7 +309,7 @@ def page(title, description, active, main, script=""):
       <p>Data dari API SSCASN, BKN, PANRB, dan rekap resmi instansi. Bukan pengganti pengumuman resmi.</p>
     </div>
     <div>
-      <p class="footer-label">Data per <time datetime="2026-12-02">2 Desember 2026</time></p>
+      <p class="footer-label">Formasi per <time datetime="{META["formation_as_of"]}">{esc(META["formation_date_label"])}</time> · Pelamar per <time datetime="{META["applicant_as_of"]}">{esc(META["applicant_date_label"])}</time></p>
       <p><a href="data.html">Semua sheet dan sumber</a></p>
     </div>
   </div>
@@ -313,8 +325,10 @@ wb = openpyxl.load_workbook(WORKBOOK, data_only=True)
 # Core data
 ws_stats = wb["Statistik Instansi 2026"]
 stats_2026 = []
-for row in range(6, 28):
+for row in range(6, ws_stats.max_row + 1):
     instansi = read(ws_stats, row, 2)
+    if not instansi or str(instansi).strip().upper() == "TOTAL":
+        continue
     stats_2026.append({
         "no": as_int(read(ws_stats, row, 1)),
         "instansi": instansi,
@@ -331,7 +345,10 @@ stats_by_name = {row["instansi"]: row for row in stats_2026}
 
 ws_summary = wb["Ringkasan Instansi 2026"]
 summary_2026 = []
-for row in range(6, 28):
+for row in range(6, ws_summary.max_row + 1):
+    summary_instansi = read(ws_summary, row, 2)
+    if not summary_instansi or str(summary_instansi).strip().upper() == "TOTAL":
+        continue
     summary_2026.append({
         "no": as_int(read(ws_summary, row, 1)),
         "instansi": read(ws_summary, row, 2),
@@ -470,7 +487,7 @@ formation_payload = {
     "fields": FIELD_SLUGS,
     "labels": formation_labels,
     "rows": formation_rows,
-    "source": "API SSCASN, ditarik 2 Desember 2026",
+    "source": f"API SSCASN, diperiksa {META['formation_date_label']}",
 }
 with open(DATA / "formations.json", "w", encoding="utf-8") as handle:
     json.dump(formation_payload, handle, ensure_ascii=False, separators=(",", ":"))
@@ -516,9 +533,9 @@ with open(DOWNLOADS / "manifest.json", "w", encoding="utf-8") as handle:
 
 with zipfile.ZipFile(DOWNLOADS / "all-data.zip", "w", zipfile.ZIP_DEFLATED) as archive:
     for item in manifest:
-        archive.write(BASE / item["csv"], f"{item['slug']}.csv")
+        archive.write(OUT / item["csv"], f"{item['slug']}.csv")
         if item["json"].startswith("downloads/"):
-            archive.write(BASE / item["json"], f"{item['slug']}.json")
+            archive.write(OUT / item["json"], f"{item['slug']}.json")
     archive.write(DATA / "formations.json", "formasi-cpns-2026.json")
 
 # Overview figures
@@ -534,7 +551,9 @@ missing_salary = sum(1 for row in formation_rows if row[10] is None or row[11] i
 
 site_data = {
     "meta": {
-        "generated": "2026-12-02",
+        "generated": META["formation_as_of"],
+        "formation_as_of": META["formation_as_of"],
+        "applicant_as_of": META["applicant_as_of"],
         "sources": ["API SSCASN", "BKN", "PANRB", "rekap instansi"],
     },
     "overview": {
@@ -956,6 +975,8 @@ download_rows = [
     [esc(item["sheet"]), (fmt_num(item["rows"]), True), f'<a href="{item["csv"]}">CSV</a>', f'<a href="{item["json"]}">JSON</a>']
     for item in manifest
 ]
+shutil.copyfile(WORKBOOK, DOWNLOADS / "register-cpns-2026.xlsx")
+download_rows.append(["Workbook (XLSX)", (fmt_num(len(formation_rows)), True), '<a href="downloads/register-cpns-2026.xlsx">XLSX</a>', ""])
 data_main = page_head(
     "Semua sheet dan sumbernya.",
     "Setiap sheet, unduhan CSV, dan metode yang dipakai.",
@@ -963,7 +984,7 @@ data_main = page_head(
 ) + section(
     "unduhan",
     "Unduhan",
-    "Data mentah per sheet dalam CSV dan JSON, termasuk 21.429 baris formasi.",
+    f"Data mentah per sheet dalam CSV dan JSON, termasuk {fmt_num(len(formation_rows))} baris formasi.",
     table(["Sheet", "Baris", "CSV", "JSON"], download_rows, numeric_columns=(1,), caption="Daftar unduhan"),
 ) + section(
     "metode",
@@ -987,7 +1008,9 @@ def raw_section(title, rows, header_row, start, end, max_cols=None, note=""):
         cells = []
         for index in range(max_cols):
             value = row[index] if index < len(row) else ""
-            if isinstance(value, (int, float)):
+            if isinstance(value, float) and abs(value) < 1000:
+                cells.append((fmt_ratio(value), True))
+            elif isinstance(value, (int, float)):
                 cells.append((fmt_num(value), True))
             else:
                 cells.append(esc(display_text(value)))
@@ -1038,38 +1061,38 @@ data_main += section(
 )
 
 # Write pages
-(BASE / "index.html").write_text(page(
+(OUT / "index.html").write_text(page(
     "CPNS 2026, dalam tabel",
     "Register data formasi, pelamar, gaji, dan sumber CPNS 2026.",
     "index.html",
     overview_main,
 ), encoding="utf-8")
-(BASE / "formasi.html").write_text(page(
+(OUT / "formasi.html").write_text(page(
     "Formasi CPNS 2026",
-    "Jelajahi 21.429 baris formasi dari API SSCASN dengan filter dan detail.",
+    f"Jelajahi {fmt_num(len(formation_rows))} baris formasi dari API SSCASN dengan filter dan detail.",
     "formasi.html",
     formasi_main,
     script="assets/formasi.js",
 ), encoding="utf-8")
-(BASE / "instansi.html").write_text(page(
+(OUT / "instansi.html").write_text(page(
     "Statistik instansi CPNS 2026",
     "Pelamar, submit, quota, formasi, dan gaji per instansi.",
     "instansi.html",
     instansi_main,
 ), encoding="utf-8")
-(BASE / "historis.html").write_text(page(
+(OUT / "historis.html").write_text(page(
     "Statistik CPNS 2024",
     "Rekap final BKN 2024 per instansi dan perbandingan dengan 2026.",
     "historis.html",
     historis_main,
 ), encoding="utf-8")
-(BASE / "gaji.html").write_text(page(
+(OUT / "gaji.html").write_text(page(
     "Gaji CPNS 2026",
     "Kisaran penghasilan BPKP dan API SSCASN, dengan catatan TUKIN.",
     "gaji.html",
     gaji_main,
 ), encoding="utf-8")
-(BASE / "data.html").write_text(page(
+(OUT / "data.html").write_text(page(
     "Data dan sumber CPNS 2026",
     "Semua sheet, unduhan CSV dan JSON, metodologi, serta sumber resmi.",
     "data.html",
@@ -1077,12 +1100,16 @@ data_main += section(
 ), encoding="utf-8")
 
 # Simple 404
-(BASE / "404.html").write_text(page(
+(OUT / "404.html").write_text(page(
     "Halaman tidak ditemukan",
     "Halaman yang diminta tidak ada. Kembali ke ikhtisar.",
     "",
     page_head("Halaman tidak ditemukan.", "Alamat ini tidak ada dalam register.", [("Kembali ke ikhtisar", "index.html", True)]),
 ), encoding="utf-8")
+
+if OUT != BASE:
+    shutil.copytree(BASE / "assets", OUT / "assets", dirs_exist_ok=True)
+    (OUT / ".nojekyll").write_text("", encoding="utf-8")
 
 print("SITE BUILT")
 print("formations", len(formation_rows), "stats", len(stats_2026), "manifest", len(manifest))
