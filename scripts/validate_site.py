@@ -77,6 +77,10 @@ def main() -> int:
     for marker in ("data-formation-export", "data-formation-copy", "quota_min", "gaji_min"):
         if marker not in explorer_html:
             fail(f"formation explorer is missing {marker}")
+    instansi_html = (site / "instansi.html").read_text(encoding="utf-8")
+    for marker in ('data-sort-table="instansi"', "meter--log", "% submit", "table-legend"):
+        if marker not in instansi_html:
+            fail(f"instansi page is missing {marker}")
     if "undefined" in index:
         fail("index contains an undefined placeholder")
 

@@ -1,6 +1,7 @@
 import csv
 import html
 import json
+import math
 import os
 import re
 import shutil
@@ -119,6 +120,39 @@ def fmt_ratio(value):
     return f"{number:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
+def fmt_ratio_short(value):
+    number = as_float(value)
+    if number is None:
+        return ""
+    return f"{number:.1f}".replace(".", ",") + "×"
+
+
+def fmt_percent(value):
+    number = as_float(value)
+    if number is None:
+        return ""
+    return f"{number:.1f}".replace(".", ",") + "%"
+
+
+def log_meter(value, maximum, label="", markers=()):
+    value = max(0.0, as_float(value) or 0.0)
+    maximum = max(1.0, as_float(maximum) or 1.0)
+    denominator = math.log10(1 + maximum) or 1.0
+    width = max(0.0, min(100.0, math.log10(1 + value) / denominator * 100))
+    marker_html = "".join(
+        f'<span class="meter-marker" style="left:{max(0.0, min(100.0, math.log10(1 + marker) / denominator * 100)):.1f}%"></span>'
+        for marker in markers
+    )
+    title = f' aria-label="{esc(label)}"' if label else ""
+    return f'<span class="meter meter--log"{title} aria-hidden="true"><span style="width:{width:.1f}%"></span>{marker_html}</span>'
+
+
+def percent_meter(value, label=""):
+    value = max(0.0, min(100.0, as_float(value) or 0.0))
+    title = f' aria-label="{esc(label)}"' if label else ""
+    return f'<span class="meter meter--percent"{title} aria-hidden="true"><span style="width:{value:.1f}%"></span></span>'
+
+
 def fmt_money(value):
     number = as_int(value)
     if number is None:
@@ -197,11 +231,12 @@ def meter(value, maximum, label=None):
     return f'<span class="meter"{title} aria-hidden="true"><span style="width:{percent:.1f}%"></span></span>'
 
 
-def table(headers, rows, numeric_columns=(), caption=""):
-    head = "".join(
-        f'<th scope="col" class="{"num" if index in numeric_columns else ""}">{esc(header)}</th>'
-        for index, header in enumerate(headers)
-    )
+def table(headers, rows, numeric_columns=(), caption="", header_attrs=None, raw_headers=False, table_attrs=""):
+    head = []
+    for index, header in enumerate(headers):
+        attrs = f" {header_attrs[index]}" if header_attrs and index < len(header_attrs) and header_attrs[index] else ""
+        content = header if raw_headers else esc(header)
+        head.append(f'<th scope="col" class="{"num" if index in numeric_columns else ""}"{attrs}>{content}</th>')
     body = []
     for row in rows:
         cells = []
@@ -213,9 +248,10 @@ def table(headers, rows, numeric_columns=(), caption=""):
             cells.append(f'<td class="{"num" if is_numeric else ""}">{content}</td>')
         body.append("<tr>" + "".join(cells) + "</tr>")
     caption_html = f'<caption class="visually-hidden">{esc(caption)}</caption>' if caption else ""
+    table_attr = f" {table_attrs}" if table_attrs else ""
     return (
         '<div class="table-scroll">'
-        f'<table class="data">{caption_html}<thead><tr>{head}</tr></thead>'
+        f'<table class="data"{table_attr}>{caption_html}<thead><tr>{"".join(head)}</tr></thead>'
         f'<tbody>{"".join(body)}</tbody></table></div>'
     )
 
@@ -601,24 +637,38 @@ SALARY_ROWS = salary_rows
 
 # Helpers for page tables
 def stats_table():
-    max_ratio = max((row["ratio_pelamar"] or 0) for row in STATS_2026) or 1
+    ordered = sorted(STATS_2026, key=lambda row: row["pelamar"] or 0, reverse=True)
+    max_ratio = max((row["ratio_pelamar"] or 0) for row in ordered) or 1
+    national_ratio = (sum(row["pelamar"] or 0 for row in ordered) / sum(row["quota"] or 0 for row in ordered)) if ordered else 0
     rows = []
-    for row in STATS_2026:
+    for row in ordered:
         ratio = row["ratio_pelamar"] or 0
-        submit_ratio = row["ratio_submit"] or 0
+        pelamar = row["pelamar"] or 0
+        submit = row["submit"] or 0
+        percent = (submit / pelamar * 100) if pelamar else 0
         rows.append([
             instansi_link(row["instansi"]),
-            (fmt_num(row["pelamar"]), True),
-            (fmt_num(row["submit"]), True),
+            (fmt_num(pelamar), True),
+            (fmt_num(submit), True),
+            (f'{fmt_percent(percent)}{percent_meter(percent, "Persentase submit")}', True),
             (fmt_num(row["quota"]), True),
-            (f'{fmt_ratio(ratio)}{meter(ratio, max_ratio, "Rasio pelamar per quota")}', True),
-            (f'{fmt_ratio(submit_ratio)}{meter(submit_ratio, max_ratio, "Rasio submit per quota")}', True),
+            (f'{fmt_ratio_short(ratio)}{log_meter(ratio, max_ratio, "Pelamar per kuota", (1, national_ratio))}', True),
         ])
     return table(
-        ["Instansi", "Pelamar", "Submit", "Quota", "Pelamar / quota", "Submit / quota"],
+        [
+            '<button class="sort-button" type="button" data-sort="name">Instansi</button>',
+            '<button class="sort-button" type="button" data-sort="pelamar">Pelamar</button>',
+            '<button class="sort-button" type="button" data-sort="submit">Submit</button>',
+            '<button class="sort-button" type="button" data-sort="percent">% submit</button>',
+            '<button class="sort-button" type="button" data-sort="quota">Kuota</button>',
+            '<button class="sort-button" type="button" data-sort="ratio">Pelamar per kuota</button>',
+        ],
         rows,
         numeric_columns=(1, 2, 3, 4, 5),
         caption="Statistik pelamar dan submit per instansi 2026",
+        header_attrs=["", 'aria-sort="descending"', "", "", "", ""],
+        raw_headers=True,
+        table_attrs='data-sort-table="instansi"',
     )
 
 
@@ -1212,19 +1262,20 @@ formasi_main = page_head(
 # Instansi page
 instansi_main = page_head(
     "Pelamar dan quota per instansi.",
-    "Pelamar, submit, dan quota dari rilis BKN per 1 Desember 2026.",
+    "Pelamar, submit, dan quota dari rilis BKN per 1 Desember 2026. Urutkan berdasarkan pelamar, submit, atau rasio.",
     [("Unduh CSV", "downloads/statistik-instansi-2026.csv", True), ("Buka 2024", "historis.html", False)],
 ) + stat_row([
     (fmt_num(len(stats_2026)), "Instansi"),
     (fmt_num(pelamar), "Pelamar"),
     (fmt_num(submit), "Submit"),
     (fmt_num(api_quota), "Quota"),
-    (fmt_ratio(pelamar / api_quota), "Pelamar per quota"),
+    (f"{fmt_ratio(pelamar / api_quota)}×", "Pelamar per quota"),
 ]) + section(
     "statistik-instansi",
     "Statistik instansi",
-    "Rasio adalah pelamar atau submit dibagi quota. Angka ini bukan probabilitas kelulusan.",
-    '<div class="table-tools"><label for="filter-instansi">Cari instansi</label><input id="filter-instansi" type="search" placeholder="Nama instansi" data-table-search="#stats-table"></div>'
+    "Persentase submit adalah submit dibagi pelamar. Rasio pelamar per kuota memakai skala log agar perbedaan ekstrem tetap terbaca.",
+    '<div class="table-tools"><label for="filter-instansi">Cari instansi</label><input id="filter-instansi" type="search" placeholder="Nama instansi" data-table-search="#stats-table"><label for="sort-instansi">Urutkan</label><select id="sort-instansi" data-sort-select="instansi"><option value="pelamar">Pelamar terbanyak</option><option value="submit">Submit terbanyak</option><option value="percent">% submit tertinggi</option><option value="quota">Kuota terbesar</option><option value="ratio">Pelamar per kuota tertinggi</option><option value="name">Nama instansi A-Z</option></select></div>'
+    + '<p class="table-legend"><span class="legend-line"></span><b>1×</b> berarti satu pelamar per kuota. Tanda kedua adalah rata-rata nasional <b>2,24×</b>. Bar pelamar/kuota memakai skala log. Angka pelamar masih snapshot 1 Desember 2026 dan bukan angka final.</p>'
     + f'<div id="stats-table">{stats_table()}</div>',
 ) + section(
     "formasi-gaji",
