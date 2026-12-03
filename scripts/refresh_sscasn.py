@@ -276,7 +276,46 @@ def update_formations(ws_form, items: list[dict], stats_by_instansi: dict[str, d
     return items
 
 
-def update_notes(ws_ring, ws_sources, ws_metode, rows: int, quota: int, instansi: int, salary_min, salary_max, missing: int, date_text: str, event_id: str) -> None:
+def update_totals(ws_stats, ws_summary, stats: list[dict], api_stats: dict[str, dict], items: list[dict], date_text: str) -> None:
+    stats_total = next((row for row in range(6, ws_stats.max_row + 1) if clean(ws_stats.cell(row, 2).value).upper() == "TOTAL"), None)
+    if stats_total:
+        quota = sum((row.get("quota") or 0) for row in stats)
+        pelamar = sum((row.get("pelamar") or 0) for row in stats)
+        submit = sum((row.get("submit") or 0) for row in stats)
+        ws_stats.cell(stats_total, 5, quota)
+        ws_stats.cell(stats_total, 6, (pelamar / quota) if quota else None)
+        ws_stats.cell(stats_total, 7, (submit / quota) if quota else None)
+        ws_stats.cell(stats_total, 10, f"{len(stats)} instansi")
+
+    summary_total = next((row for row in range(6, ws_summary.max_row + 1) if clean(ws_summary.cell(row, 2).value).upper() == "TOTAL"), None)
+    if summary_total:
+        total_quota = sum(int(item.get("jumlah") or 0) for item in items)
+        total_rows = len(items)
+        total_jabatan = len({clean(item.get("nama_jabatan")) for item in items})
+        total_umum = sum(int(item.get("jumlah") or 0) for item in items if clean(item.get("jenis_formasi")).upper() == "UMUM")
+        total_disabilitas = sum(int(item.get("jumlah") or 0) for item in items if clean(item.get("jenis_formasi")).upper() == "PENYANDANG DISABILITAS")
+        total_papua = sum(int(item.get("jumlah") or 0) for item in items if clean(item.get("jenis_formasi")).upper() == "PUTRA/PUTRI PAPUA")
+        total_lulusan = sum(int(item.get("jumlah") or 0) for item in items if clean(item.get("jenis_formasi")).upper() == "LULUSAN TERBAIK")
+        mins = [int(item["penghasilan_min"]) for item in items if item.get("penghasilan_min") is not None]
+        maxs = [int(item["penghasilan_max"]) for item in items if item.get("penghasilan_max") is not None]
+        pelamar = sum((row.get("pelamar") or 0) for row in stats)
+        submit = sum((row.get("submit") or 0) for row in stats)
+        values = [
+            ws_summary.cell(summary_total, 1).value, "TOTAL", total_quota, total_rows, total_jabatan,
+            total_umum, total_disabilitas, total_papua, total_lulusan,
+            min(mins) if mins else None, max(maxs) if maxs else None,
+            round(sum(mins) / len(mins)) if mins else None,
+            round(sum(maxs) / len(maxs)) if maxs else None,
+            "Tidak dirinci", f"API SSCASN {date_text}", pelamar, submit,
+            (pelamar / total_quota) if total_quota else None,
+            (submit / total_quota) if total_quota else None,
+            stats[0]["tanggal"] if stats else "",
+        ]
+        for column, value in enumerate(values, start=1):
+            ws_summary.cell(summary_total, column, value)
+
+
+def update_notes(ws_ring, ws_sources, ws_metode, ws_formasi_instansi, ws_ringkasan_instansi, ws_pending, rows: int, quota: int, instansi: int, salary_min, salary_max, missing: int, date_text: str, event_id: str) -> None:
     upper_date = date_text.upper()
     ws_ring["A2"] = (
         "Hasil verifikasi sumber resmi - disusun 27 November 2026, 12.30 WIB; "
@@ -309,6 +348,27 @@ def update_notes(ws_ring, ws_sources, ws_metode, rows: int, quota: int, instansi
         if clean(ws_metode.cell(row, 1).value) == "Formasi CPNS 2026":
             ws_metode.cell(row, 3, f"API SSCASN {date_text} + BKN per instansi")
             break
+
+    ws_formasi_instansi["A2"] = (
+        "Data per 27 November 2026, 12.30 WIB; "
+        f"diperbarui {date_text} dengan data API SSCASN. "
+        "Tabel ini mempertahankan rincian historis; data terbaru ada di sheet "
+        "'Formasi CPNS 2026' dan 'Ringkasan Instansi 2026'."
+    )
+    ws_formasi_instansi["A20"] = (
+        f"Data API {date_text}: {fmt_int(rows)} baris, {instansi} instansi, {fmt_int(quota)} kebutuhan "
+        "(pembanding nasional 154.052). Lihat sheet 'Formasi CPNS 2026' dan 'Ringkasan Instansi 2026'."
+    )
+    ws_ringkasan_instansi["A2"] = (
+        f"Data API SSCASN ditarik {date_text}; {instansi} instansi; {fmt_int(rows)} baris; "
+        f"{fmt_int(quota)} kebutuhan. Estimasi penghasilan dari API; komposisi gaji pokok/TUKIN tidak dirinci. "
+        "Total nasional PANRB 154.052 (pembanding; cakupan API berbeda)."
+    )
+    ws_pending["A2"] = (
+        "Status per 27 November 2026 (historis); "
+        f"pembaruan API {date_text} tersedia di sheet 'Formasi CPNS 2026' dan 'Ringkasan Instansi 2026'. "
+        "'Belum ditemukan' berarti belum ada pengumuman resmi yang dapat diverifikasi pada 27 November 2026."
+    )
 
 
 def write_meta(path: Path, *, formation_at: datetime, rows: int, quota: int, instansi: int,
@@ -392,6 +452,7 @@ def main() -> int:
     date_text = date_label(now)
     update_stats(ws_stats, stats, stats_by_instansi, api_stats)
     update_summary(ws_summary, stats_by_instansi, api_stats, date_text)
+    update_totals(ws_stats, ws_summary, stats, api_stats, items, date_text)
     ws_form["A1"] = f"FORMASI CPNS 2026 - DATA API SSCASN ({date_text})"
     ws_form["A2"] = (
         f"Data API SSCASN ditarik {date_text}: {fmt_int(rows)} baris; {fmt_int(quota)} kebutuhan; {len(instansi_set)} instansi. "
@@ -404,6 +465,7 @@ def main() -> int:
     salary_max = max((int(item["penghasilan_max"]) for item in items if item.get("penghasilan_max") is not None), default=None)
     update_notes(
         wb["Ringkasan"], wb["Sumber"], wb["Metodologi & Sumber"],
+        wb["Formasi Instansi"], wb["Ringkasan Instansi 2026"], wb["Data Belum Tersedia"],
         rows, quota, len(instansi_set), salary_min, salary_max, missing_salary, date_text, event_id,
     )
 
