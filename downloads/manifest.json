@@ -1,0 +1,100 @@
+[
+  {
+    "sheet": "Ringkasan",
+    "slug": "ringkasan",
+    "rows": 42,
+    "csv": "downloads/ringkasan.csv",
+    "json": "downloads/ringkasan.json"
+  },
+  {
+    "sheet": "Alokasi Nasional",
+    "slug": "alokasi-nasional",
+    "rows": 21,
+    "csv": "downloads/alokasi-nasional.csv",
+    "json": "downloads/alokasi-nasional.json"
+  },
+  {
+    "sheet": "Formasi Instansi",
+    "slug": "formasi-instansi",
+    "rows": 19,
+    "csv": "downloads/formasi-instansi.csv",
+    "json": "downloads/formasi-instansi.json"
+  },
+  {
+    "sheet": "Formasi CPNS 2026",
+    "slug": "formasi-cpns-2026",
+    "rows": 21429,
+    "csv": "downloads/formasi-cpns-2026.csv",
+    "json": "data/formations.json"
+  },
+  {
+    "sheet": "Ringkasan Instansi 2026",
+    "slug": "ringkasan-instansi-2026",
+    "rows": 31,
+    "csv": "downloads/ringkasan-instansi-2026.csv",
+    "json": "downloads/ringkasan-instansi-2026.json"
+  },
+  {
+    "sheet": "Statistik Instansi 2026",
+    "slug": "statistik-instansi-2026",
+    "rows": 26,
+    "csv": "downloads/statistik-instansi-2026.csv",
+    "json": "downloads/statistik-instansi-2026.json"
+  },
+  {
+    "sheet": "Statistik 2024",
+    "slug": "statistik-2024",
+    "rows": 38,
+    "csv": "downloads/statistik-2024.csv",
+    "json": "downloads/statistik-2024.json"
+  },
+  {
+    "sheet": "Tracker Pelamar Formasi 2026",
+    "slug": "tracker-pelamar-formasi-2026",
+    "rows": 10,
+    "csv": "downloads/tracker-pelamar-formasi-2026.csv",
+    "json": "downloads/tracker-pelamar-formasi-2026.json"
+  },
+  {
+    "sheet": "Riwayat Pelamar Instansi 2026",
+    "slug": "riwayat-pelamar-instansi-2026",
+    "rows": 24,
+    "csv": "downloads/riwayat-pelamar-instansi-2026.csv",
+    "json": "downloads/riwayat-pelamar-instansi-2026.json"
+  },
+  {
+    "sheet": "Metodologi & Sumber",
+    "slug": "metodologi-sumber",
+    "rows": 24,
+    "csv": "downloads/metodologi-sumber.csv",
+    "json": "downloads/metodologi-sumber.json"
+  },
+  {
+    "sheet": "Data Belum Tersedia",
+    "slug": "data-belum-tersedia",
+    "rows": 21,
+    "csv": "downloads/data-belum-tersedia.csv",
+    "json": "downloads/data-belum-tersedia.json"
+  },
+  {
+    "sheet": "Sumber",
+    "slug": "sumber",
+    "rows": 25,
+    "csv": "downloads/sumber.csv",
+    "json": "downloads/sumber.json"
+  },
+  {
+    "sheet": "Gaji & TUKIN",
+    "slug": "gaji-tukin",
+    "rows": 21,
+    "csv": "downloads/gaji-tukin.csv",
+    "json": "downloads/gaji-tukin.json"
+  },
+  {
+    "sheet": "BPKP 2026",
+    "slug": "bpkp-2026",
+    "rows": 31,
+    "csv": "downloads/bpkp-2026.csv",
+    "json": "downloads/bpkp-2026.json"
+  }
+]

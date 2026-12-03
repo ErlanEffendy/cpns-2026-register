@@ -1,0 +1,3 @@
+server-pid.txt
+*.log
+__pycache__/

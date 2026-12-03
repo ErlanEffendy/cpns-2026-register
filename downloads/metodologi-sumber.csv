@@ -1,0 +1,33 @@
+,,,,
+"Dokumentasi statistik: definisi, sumber, formula, status ketersediaan, dan catatan keterbatasan. Workbook ini menyajikan statistik, bukan rekomendasi formasi.",,,,
+,,,,
+,,,,
+Lapisan,Granularitas,Sumber,Status,Catatan
+Statistik Instansi 2026,Instansi,"BKN @bkngoidofficial, 1 Des 2026 09:49",Resmi; data awal,Pelamar/submit; quota dari API.
+Formasi CPNS 2026,Formasi,API SSCASN 2 Des 2026 + BKN per instansi,Resmi; per formasi pelamar belum ada,"Quota, pendidikan, lokasi, gaji, persyaratan; kolom pelamar formasi kosong."
+Statistik 2024,Instansi,BKN rekap final 17 Sep 2024,Resmi; historis,Mapping predecessor; tidak setara langsung untuk instansi yang dipecah.
+Tracker Pelamar Formasi 2026,Formasi,BKN/instansi (pantau),Belum tersedia,Template; isi hanya angka resmi.
+,,,,
+,,,,
+Istilah,Definisi,Formula,,
+Pelamar,Orang yang sudah memilih formasi; belum tentu submit.,-,,
+Submit,Pelamar yang menyelesaikan pendaftaran.,-,,
+MS,Memenuhi Syarat setelah verifikasi administrasi.,-,,
+Quota,Jumlah kebutuhan pada formasi (API: jumlah).,-,,
+Rasio Pelamar/Quota,Jumlah pelamar dibagi quota.,Pelamar ÷ Quota,,
+Rasio Submit/Quota,Jumlah submit dibagi quota.,Submit ÷ Quota,,
+Rasio MS/Formasi 2024,MS 2024 dibagi formasi 2024.,MS ÷ Formasi,,
+,,,,
+,,,,
+CATATAN PENTING,,,,
+Tidak ada data pelamar per formasi 2026 yang resmi di API SSCASN/BKN saat workbook ini dibuat. Kolom per formasi di sheet Formasi dan Tracker sengaja kosong.,,,,
+Angka pelamar/submit 2026 adalah data awal per 1 Des 2026; pendaftaran masih berjalan sampai 21 Des 2026 dan angka akan berubah.,,,,
+"Rasio adalah statistik deskriptif, bukan probabilitas kelulusan. Kelulusan juga bergantung pada verifikasi administrasi, SKD, SKB, dan ketentuan instansi.",,,,
+Data 2024 adalah rekap per instansi; instansi yang dipecah/digabung pada 2026 ditandai di kolom Status Mapping. Jangan membandingkan langsung tanpa membaca catatan.,,,,
+Jumlah formasi 2024 pada rekap CSV = 247.237; angka nasional yang sering dikutip = 250.407. Gunakan angka baris sebagai sumber utama dan cek pengumuman resmi.,,,,
+Data per formasi 2024 dari snapshot komunitas tidak dimasukkan karena bukan rilis resmi dan sebagian berada di sumber berbayar/terbatas.,,,,
+,,,,
+,,,,
+UPDATE LOG,,,,
+1 Des 2026,Snapshot BKN pelamar/submit per instansi (09:49 WIB).,,,
+2 Des 2026,Snapshot API formasi; workbook statistik dibuat; data 2024 dimuat.,,,
