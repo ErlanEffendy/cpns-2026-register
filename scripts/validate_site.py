@@ -27,9 +27,9 @@ def main() -> int:
         fail(f"site directory does not exist: {site}")
 
     required = [
-        "index.html", "formasi.html", "instansi.html", "historis.html",
+        "index.html", "formasi.html", "instansi.html", "analisis.html", "historis.html",
         "gaji.html", "data.html", "404.html",
-        "data/formations.json", "data/site.json",
+        "data/formations.json", "data/site.json", "data/analytics.json",
         "downloads/all-data.zip", "downloads/register-cpns-2026.xlsx",
         "assets/styles.css", "assets/formasi.js", "assets/favicon.svg",
     ]
@@ -67,6 +67,16 @@ def main() -> int:
         fail("index footer does not expose per-layer dates")
     if "register-cpns-2026.xlsx" not in (site / "data.html").read_text(encoding="utf-8"):
         fail("data page does not link the workbook")
+    analytics = json.loads((site / "data" / "analytics.json").read_text(encoding="utf-8"))
+    if not analytics.get("formation_types") or not analytics.get("scatter"):
+        fail("analytics payload is incomplete")
+    analysis_html = (site / "analisis.html").read_text(encoding="utf-8")
+    if 'class="chart' not in analysis_html or "data/analytics.json" not in analysis_html:
+        fail("analisis page is incomplete")
+    explorer_html = (site / "formasi.html").read_text(encoding="utf-8")
+    for marker in ("data-formation-export", "data-formation-copy", "quota_min", "gaji_min"):
+        if marker not in explorer_html:
+            fail(f"formation explorer is missing {marker}")
     if "undefined" in index:
         fail("index contains an undefined placeholder")
 

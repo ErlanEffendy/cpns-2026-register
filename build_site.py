@@ -5,8 +5,10 @@ import os
 import re
 import shutil
 import zipfile
+from collections import Counter
 from datetime import date, datetime
 from pathlib import Path
+from urllib.parse import quote
 
 import openpyxl
 
@@ -126,6 +128,11 @@ def fmt_money(value):
 
 def esc(value):
     return html.escape("" if value is None else str(value), quote=True)
+
+
+def instansi_link(value):
+    name = clean(value)
+    return f'<a href="formasi.html?instansi={quote(name, safe="")}">{esc(name)}</a>'
 
 
 def short(value, limit=96):
@@ -265,6 +272,7 @@ def page(title, description, active, main, script=""):
         ("index.html", "Ikhtisar"),
         ("formasi.html", "Formasi"),
         ("instansi.html", "Instansi"),
+        ("analisis.html", "Analisis"),
         ("historis.html", "2024"),
         ("gaji.html", "Gaji"),
         ("data.html", "Data"),
@@ -599,7 +607,7 @@ def stats_table():
         ratio = row["ratio_pelamar"] or 0
         submit_ratio = row["ratio_submit"] or 0
         rows.append([
-            esc(row["instansi"]),
+            instansi_link(row["instansi"]),
             (fmt_num(row["pelamar"]), True),
             (fmt_num(row["submit"]), True),
             (fmt_num(row["quota"]), True),
@@ -618,7 +626,7 @@ def summary_table():
     rows = []
     for row in SUMMARY_2026:
         rows.append([
-            esc(row["instansi"]),
+            instansi_link(row["instansi"]),
             (fmt_num(row["formasi"]), True),
             (fmt_num(row["baris"]), True),
             (fmt_num(row["jabatan"]), True),
@@ -659,7 +667,7 @@ def stats_2024_table():
     rows = []
     for row in STATS_2024:
         rows.append([
-            esc(row["instansi_2026"]),
+            instansi_link(row["instansi_2026"]),
             esc(row["instansi_2024"]),
             (fmt_num(row["formasi"]), True),
             (fmt_num(row["pendaftar"]), True),
@@ -719,7 +727,7 @@ def salary_summary_table():
     rows = []
     for row in SALARY_ROWS:
         rows.append([
-            esc(row["instansi"]),
+            instansi_link(row["instansi"]),
             (fmt_num(row["formasi"]), True),
             (fmt_money(row["gaji_min"]), True),
             (fmt_money(row["gaji_max"]), True),
@@ -732,6 +740,290 @@ def salary_summary_table():
         caption="Kisaran gaji per instansi 2026",
     )
 
+
+# Analytics page
+TYPE_LABELS = {
+    "UMUM": "Umum",
+    "PENYANDANG DISABILITAS": "Penyandang disabilitas",
+    "PUTRA/PUTRI PAPUA": "Putra/putri Papua",
+    "LULUSAN TERBAIK": "Lulusan terbaik",
+}
+LEVEL_ORDER = ["S-3", "S-2", "S-1", "D-IV", "D-III", "D-II", "D-I", "SLTA", "SMA", "SMK", "PROFESI"]
+LEVEL_LABELS = {"PROFESI": "Profesi"}
+
+
+def title_label(value):
+    value = clean(value)
+    return value.title() if value.isupper() else value
+
+
+def education_levels(value):
+    found = set(re.findall(r"(S-3|S-2|S-1|D-IV|D-III|D-II|D-I|SLTA|SMA|SMK|PROFESI)", str(value or "").upper()))
+    return [level for level in LEVEL_ORDER if level in found]
+
+
+def chart_bar(title, intro, items, *, detail_label="Kuota", link=False, note=""):
+    maximum = max((item["value"] for item in items), default=0) or 1
+    rows = []
+    for item in items:
+        label = instansi_link(item["label"]) if link else esc(item["label"])
+        width = max(0, min(100, item["value"] / maximum * 100))
+        detail = f'<span class="chart-detail">{esc(item["detail"])}</span>' if item.get("detail") else ""
+        rows.append(
+            f'<div class="chart-row"><span class="chart-label">{label}</span>'
+            f'<span class="chart-track"><span class="chart-bar" style="width:{width:.1f}%"></span></span>'
+            f'<span class="chart-value">{fmt_num(item["value"])}</span>{detail}</div>'
+        )
+    aria = "; ".join(f"{item['label']}: {fmt_num(item['value'])}" for item in items)
+    fallback_rows = [[esc(item["label"]), (fmt_num(item["value"]), True), esc(item.get("detail", ""))] for item in items]
+    fallback = table(["Label", detail_label, "Keterangan"], fallback_rows, numeric_columns=(1,), caption=title)
+    note_html = f'<p class="chart-note">{esc(note)}</p>' if note else ""
+    return f'''<figure class="chart">
+      <figcaption><h3>{esc(title)}</h3><p>{esc(intro)}</p></figcaption>
+      <div class="chart-rows" role="img" aria-label="{esc(aria)}">{"".join(rows)}</div>
+      {note_html}
+      <details class="chart-data"><summary>Lihat angka</summary>{fallback}</details>
+    </figure>'''
+
+
+def scatter_chart(points):
+    width, height = 760, 340
+    left, right, top, bottom = 58, 20, 18, 42
+    max_quota = max((point["quota"] for point in points), default=1) * 1.08
+    max_pelamar = max((point["pelamar"] for point in points), default=1) * 1.08
+    plot_width = width - left - right
+    plot_height = height - top - bottom
+
+    def x(value):
+        return left + (value / max_quota) * plot_width
+
+    def y(value):
+        return height - bottom - (value / max_pelamar) * plot_height
+
+    circles = []
+    for point in points:
+        ratio = point.get("ratio") or 0
+        title = f'{point["instansi"]}: {fmt_num(point["quota"])} kuota, {fmt_num(point["pelamar"])} pelamar, rasio {fmt_ratio(ratio)}'
+        circles.append(
+            f'<circle class="scatter-point" cx="{x(point["quota"]):.1f}" cy="{y(point["pelamar"]):.1f}" r="4.5">'
+            f'<title>{esc(title)}</title></circle>'
+        )
+    grid = []
+    for step in range(1, 5):
+        gx = left + plot_width * step / 5
+        gy = height - bottom - plot_height * step / 5
+        grid.append(f'<line class="scatter-grid" x1="{gx:.1f}" y1="{top}" x2="{gx:.1f}" y2="{height - bottom}"></line>')
+        grid.append(f'<line class="scatter-grid" x1="{left}" y1="{gy:.1f}" x2="{width - right}" y2="{gy:.1f}"></line>')
+    fallback_rows = [
+        [instansi_link(point["instansi"]), (fmt_num(point["quota"]), True), (fmt_num(point["pelamar"]), True), (fmt_ratio(point["ratio"]), True)]
+        for point in points
+    ]
+    fallback = table(["Instansi", "Kuota", "Pelamar", "Pelamar / kuota"], fallback_rows, numeric_columns=(1, 2, 3), caption="Quota dan pelamar per instansi")
+    return f'''<figure class="chart chart--wide">
+      <figcaption><h3>Quota dan pelamar per instansi</h3><p>Satu titik untuk setiap instansi. Angka pelamar adalah snapshot per instansi, bukan per formasi.</p></figcaption>
+      <svg class="scatter" viewBox="0 0 {width} {height}" role="img" aria-label="Sebaran kuota dan pelamar untuk {len(points)} instansi">
+        <line class="scatter-axis" x1="{left}" y1="{height - bottom}" x2="{width - right}" y2="{height - bottom}"></line>
+        <line class="scatter-axis" x1="{left}" y1="{top}" x2="{left}" y2="{height - bottom}"></line>
+        {"".join(grid)}
+        <text class="scatter-label" x="{left + plot_width / 2:.1f}" y="{height - 10}">Kuota</text>
+        <text class="scatter-label" x="14" y="{top + plot_height / 2:.1f}" transform="rotate(-90 14 {top + plot_height / 2:.1f})">Pelamar</text>
+        {"".join(circles)}
+      </svg>
+      <p class="chart-note">Rasio pelamar per kuota adalah statistik tingkat instansi; bukan probabilitas kelulusan.</p>
+      <details class="chart-data"><summary>Lihat angka</summary>{fallback}</details>
+    </figure>'''
+
+
+def salary_range_chart(rows):
+    valid = [row for row in rows if row.get("gaji_min") is not None and row.get("gaji_max") is not None]
+    if not valid:
+        return ""
+    minimum = min(row["gaji_min"] for row in valid)
+    maximum = max(row["gaji_max"] for row in valid)
+    span = max(1, maximum - minimum)
+    rendered = []
+    for row in sorted(valid, key=lambda item: item["gaji_min"]):
+        left = (row["gaji_min"] - minimum) / span * 100
+        width = max(0.8, (row["gaji_max"] - row["gaji_min"]) / span * 100)
+        rendered.append(
+            f'<div class="chart-row chart-row--range"><span class="chart-label">{instansi_link(row["instansi"])}</span>'
+            f'<span class="chart-track"><span class="chart-range" style="left:{left:.1f}%;width:{width:.1f}%"></span></span>'
+            f'<span class="chart-value">{fmt_money(row["gaji_min"])} - {fmt_money(row["gaji_max"])}</span></div>'
+        )
+    fallback_rows = [
+        [instansi_link(row["instansi"]), (fmt_money(row["gaji_min"]), True), (fmt_money(row["gaji_max"]), True)]
+        for row in sorted(valid, key=lambda item: item["gaji_min"])
+    ]
+    fallback = table(["Instansi", "Gaji minimum", "Gaji maksimum"], fallback_rows, numeric_columns=(1, 2), caption="Rentang estimasi penghasilan per instansi")
+    return f'''<figure class="chart chart--wide">
+      <figcaption><h3>Rentang estimasi penghasilan</h3><p>Garis menunjukkan batas minimum dan maksimum yang dicantumkan API untuk setiap instansi.</p></figcaption>
+      <div class="chart-rows chart-rows--ranges" role="img" aria-label="Rentang gaji per instansi">{"".join(rendered)}</div>
+      <p class="chart-note">Estimasi penghasilan bukan rincian gaji pokok dan TUKIN.</p>
+      <details class="chart-data"><summary>Lihat angka</summary>{fallback}</details>
+    </figure>'''
+
+
+type_rows = Counter()
+type_quota = Counter()
+for row in formation_rows:
+    key = clean(row[3]).upper() or "TIDAK DISEBUTKAN"
+    type_rows[key] += 1
+    type_quota[key] += int(row[7] or 0)
+type_items = [
+    {
+        "label": TYPE_LABELS.get(key, key.title()),
+        "value": count,
+        "detail": f"{fmt_num(type_quota[key])} kuota",
+    }
+    for key, count in sorted(type_rows.items(), key=lambda item: item[1], reverse=True)
+]
+
+level_rows = Counter()
+level_quota = Counter()
+for row in formation_rows:
+    for level in education_levels(row[6]):
+        level_rows[level] += 1
+        level_quota[level] += int(row[7] or 0)
+level_items = [
+    {"label": LEVEL_LABELS.get(level, level), "value": level_rows[level], "detail": f"{fmt_num(level_quota[level])} kuota"}
+    for level in LEVEL_ORDER if level_rows[level]
+]
+
+salary_bands = [
+    ("Di bawah Rp5 juta", 0, 5_000_000),
+    ("Rp5 sampai Rp7,5 juta", 5_000_000, 7_500_000),
+    ("Rp7,5 sampai Rp10 juta", 7_500_000, 10_000_000),
+    ("Rp10 sampai Rp12,5 juta", 10_000_000, 12_500_000),
+    ("Rp12,5 sampai Rp15 juta", 12_500_000, 15_000_000),
+    ("Rp15 juta ke atas", 15_000_000, float("inf")),
+]
+band_rows = Counter()
+band_quota = Counter()
+for row in formation_rows:
+    salary = int(row[10] or 0)
+    for label, low, high in salary_bands:
+        if low <= salary < high:
+            band_rows[label] += 1
+            band_quota[label] += int(row[7] or 0)
+            break
+band_items = [
+    {"label": label, "value": band_rows[label], "detail": f"{fmt_num(band_quota[label])} kuota"}
+    for label, _, _ in salary_bands if band_rows[label]
+]
+
+job_quota = Counter()
+job_rows = Counter()
+for row in formation_rows:
+    key = clean(row[4])
+    job_quota[key] += int(row[7] or 0)
+    job_rows[key] += 1
+job_items = [
+    {"label": title_label(key), "value": job_quota[key], "detail": f"{fmt_num(job_rows[key])} baris"}
+    for key, _ in job_quota.most_common(10)
+]
+
+top_quota = sorted(summary_2026, key=lambda row: row["formasi"] or 0, reverse=True)[:10]
+top_pelamar = sorted(stats_2026, key=lambda row: row["pelamar"] or 0, reverse=True)[:10]
+quota_items = [{"label": row["instansi"], "value": row["formasi"] or 0, "detail": f"{fmt_num(row['baris'])} baris"} for row in top_quota]
+pelamar_items = [{"label": row["instansi"], "value": row["pelamar"] or 0, "detail": f"rasio {fmt_ratio(row['ratio_pelamar'])}"} for row in top_pelamar]
+
+scatter_points = [
+    {
+        "instansi": row["instansi"],
+        "quota": row["quota"] or 0,
+        "pelamar": row["pelamar"] or 0,
+        "ratio": row["ratio_pelamar"] or 0,
+    }
+    for row in stats_2026 if row["quota"]
+]
+
+comparison_rows = sorted(
+    [row for row in stats_2024 if row.get("ratio_2026") is not None],
+    key=lambda row: row["ratio_2026"],
+    reverse=True,
+)[:10]
+comparison_table_rows = [
+    [
+        instansi_link(row["instansi_2026"]),
+        esc(row["instansi_2024"]),
+        (fmt_ratio(row["ratio_pendaftar"]), True),
+        (fmt_ratio(row["ratio_2026"]), True),
+        esc(row["status"]),
+    ]
+    for row in comparison_rows
+]
+comparison_html = table(
+    ["Instansi 2026", "Padanan 2024", "Pendaftar / formasi 2024", "Pelamar / kuota 2026", "Mapping"],
+    comparison_table_rows,
+    numeric_columns=(2, 3),
+    caption="Perbandingan rasio 2024 dan 2026",
+)
+
+analytics_payload = {
+    "meta": META,
+    "formation_types": type_items,
+    "education_levels": level_items,
+    "salary_bands": band_items,
+    "top_jobs": job_items,
+    "instansi_quota": quota_items,
+    "instansi_pelamar": pelamar_items,
+    "scatter": scatter_points,
+}
+with open(DATA / "analytics.json", "w", encoding="utf-8") as handle:
+    json.dump(analytics_payload, handle, ensure_ascii=False, indent=2)
+
+analisis_main = page_head(
+    "Apa yang bisa dibaca dari data.",
+    "Komposisi, peringkat, sebaran, dan rentang gaji dari 21.429 formasi CPNS 2026.",
+    [("Buka formasi", "formasi.html", True), ("Unduh analitik JSON", "data/analytics.json", False)],
+) + stat_row([
+    (fmt_num(len(formation_rows)), "Baris formasi"),
+    (fmt_num(api_quota), "Kuota API"),
+    (fmt_num(len(stats_2026)), "Instansi"),
+    (fmt_num(len(set(clean(row[4]) for row in formation_rows))), "Jabatan"),
+    (fmt_num(len(level_rows)), "Jenjang"),
+]) + section(
+    "komposisi",
+    "Komposisi formasi",
+    "Distribusi jumlah formasi menurut jenis dan jenjang pendidikan.",
+    '<div class="chart-grid">'
+    + chart_bar("Jenis formasi", "Jumlah formasi per jenis formasi.", type_items, detail_label="Kuota")
+    + chart_bar("Jenjang pendidikan", "Formasi yang mencantumkan setiap jenjang; satu formasi dapat mencantumkan beberapa jenjang.", level_items, detail_label="Kuota")
+    + "</div>",
+) + section(
+    "peringkat",
+    "Peringkat instansi",
+    "Sepuluh instansi dengan formasi dan pelamar terbesar.",
+    '<div class="chart-grid">'
+    + chart_bar("Kuota terbesar", "Jumlah kebutuhan formasi per instansi.", quota_items, detail_label="Baris data", link=True)
+    + chart_bar("Pelamar terbesar", "Snapshot pelamar per instansi; bukan angka final.", pelamar_items, detail_label="Rasio", link=True)
+    + "</div>",
+) + section(
+    "jabatan",
+    "Jabatan dengan kuota terbesar",
+    "Sepuluh nama jabatan dengan total kebutuhan terbesar di seluruh instansi.",
+    chart_bar("Kuota per jabatan", "Jumlah kebutuhan pada sepuluh jabatan teratas.", job_items, detail_label="Baris data"),
+) + section(
+    "sebaran",
+    "Sebaran pelamar dan kuota",
+    "Membandingkan besar kuota dengan jumlah pelamar pada tingkat instansi.",
+    scatter_chart(scatter_points),
+) + section(
+    "gaji",
+    "Rentang gaji",
+    "Estimasi penghasilan minimum dan maksimum per instansi.",
+    salary_range_chart(summary_2026),
+) + section(
+    "historis",
+    "2024 dan 2026",
+    "Perbandingan rasio pada instansi dengan padanan 2024. Baca status mapping sebelum membandingkan.",
+    comparison_html + '<p class="section-link"><a href="historis.html">Buka analisis 2024 lengkap</a></p>',
+) + section(
+    "catatan",
+    "Catatan data",
+    "",
+    '<ul class="notes"><li>Angka pelamar dan submit adalah per instansi, bukan per formasi.</li><li>Data pelamar masih snapshot 1 Desember 2026; angka dapat berubah sampai pendaftaran ditutup.</li><li>Rasio adalah statistik deskriptif, bukan probabilitas kelulusan.</li><li>Gaji adalah estimasi; TUKIN tidak dipisahkan di sumber.</li></ul>',
+)
 
 # Overview page
 composition = f"""
@@ -830,7 +1122,7 @@ static_form_table = table(
 
 formasi_main = page_head(
     "Formasi, baris demi baris.",
-    "21.429 baris dari API SSCASN, dengan filter dan detail per baris.",
+    f"{fmt_num(len(formation_rows))} baris dari API SSCASN, dengan filter dan detail per baris.",
     [("Unduh CSV", "downloads/formasi-cpns-2026.csv", False), ("Buka data", "data.html", False)],
 ) + f"""
 <form class="filters" data-formation-filters method="get" action="formasi.html">
@@ -854,12 +1146,51 @@ formasi_main = page_head(
     <label for="lokasi">Lokasi</label>
     <input id="lokasi" name="lokasi" type="search" placeholder="Kota atau unit" autocomplete="off">
   </div>
+  <details class="filter-advanced">
+    <summary>Filter angka</summary>
+    <div class="filter-advanced-grid">
+      <div class="field">
+        <label for="jenjang">Jenjang pendidikan</label>
+        <select id="jenjang" name="jenjang"><option value="">Semua jenjang</option></select>
+      </div>
+      <div class="field">
+        <label for="quota_min">Kuota minimum</label>
+        <input id="quota_min" name="quota_min" type="number" min="0" step="1" inputmode="numeric" placeholder="0">
+      </div>
+      <div class="field">
+        <label for="gaji_min">Gaji minimum (juta)</label>
+        <input id="gaji_min" name="gaji_min" type="number" min="0" step="0.1" inputmode="decimal" placeholder="0">
+      </div>
+      <div class="field">
+        <label for="usia">Usia pelamar</label>
+        <input id="usia" name="usia" type="number" min="17" max="60" step="1" inputmode="numeric" placeholder="contoh: 25">
+      </div>
+    </div>
+  </details>
   <div class="filter-actions">
     <button class="btn btn--primary" type="submit">Terapkan</button>
     <button class="btn" type="reset">Reset</button>
   </div>
 </form>
-<p class="table-status" role="status" data-formation-status>Memuat data penuh</p>
+<div class="result-bar">
+  <p class="table-status" role="status" data-formation-status>Memuat data penuh</p>
+  <div class="result-actions">
+    <label for="sort">Urutkan</label>
+    <select id="sort" name="sort">
+      <option value="source">Urutan sumber</option>
+      <option value="instansi">Instansi A-Z</option>
+      <option value="jabatan">Jabatan A-Z</option>
+      <option value="quota">Kuota terbesar</option>
+      <option value="salary">Gaji terbesar</option>
+      <option value="age">Usia maksimal terendah</option>
+    </select>
+    <button class="btn" type="button" data-formation-export>Unduh hasil filter</button>
+    <button class="btn" type="button" data-formation-copy>Salin tautan</button>
+  </div>
+</div>
+<div class="result-summary" data-formation-summary hidden></div>
+<div class="filter-chips" data-formation-chips hidden></div>
+<p class="scroll-hint">Geser tabel untuk melihat kolom lainnya.</p>
 <div data-formation-results>
 {static_form_table}
 </div>
@@ -868,7 +1199,7 @@ formasi_main = page_head(
   <span class="pager-label" data-page-label></span>
   <button class="btn" type="button" data-page-next>Berikutnya</button>
 </nav>
-<noscript><p class="state">Menampilkan 40 baris pertama. Unduh CSV untuk seluruh 21.429 baris.</p></noscript>
+<noscript><p class="state">Menampilkan 40 baris pertama. Unduh CSV untuk seluruh {fmt_num(len(formation_rows))} baris.</p></noscript>
 <dialog class="detail-dialog" data-formation-dialog aria-labelledby="detail-title">
   <div class="dialog-head">
     <h2 id="detail-title">Detail formasi</h2>
@@ -1080,6 +1411,12 @@ data_main += section(
     "instansi.html",
     instansi_main,
 ), encoding="utf-8")
+(OUT / "analisis.html").write_text(page(
+    "Analisis CPNS 2026",
+    "Komposisi, peringkat, sebaran, dan rentang gaji formasi CPNS 2026.",
+    "analisis.html",
+    analisis_main,
+), encoding="utf-8")
 (OUT / "historis.html").write_text(page(
     "Statistik CPNS 2024",
     "Rekap final BKN 2024 per instansi dan perbandingan dengan 2026.",
@@ -1113,4 +1450,4 @@ if OUT != BASE:
 
 print("SITE BUILT")
 print("formations", len(formation_rows), "stats", len(stats_2026), "manifest", len(manifest))
-print("files", [p.name for p in sorted(BASE.glob("*.html"))])
+print("files", [p.name for p in sorted(OUT.glob("*.html"))])
